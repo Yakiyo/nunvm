@@ -60,12 +60,15 @@ export def "nunvm install" [
     _nunvm_throw "E_TOO_MANY_ARGS" "Only one of `version`, `--lts` and `--latest` must be used at a time"
   }
 
+  if not (_nunvm_installations | path exists) {
+    ^mkdir -p (_nunvm_installations)
+  }
   let version_path = (_nunvm_installations | path join $version)
   if ($version_path | path exists) {
     _nunvm_throw "E_EXISTING_VERSION" $"Nodejs version ($version) already exists. Consider uninstalling it before installing it again"
   }
   let url = _nunvm_make_url $version
-  let archive_path = ($nu.temp-path | path join (_nunvm_file_name $version))
+  let archive_path = ($nu.temp-dir | path join (_nunvm_file_name $version))
   log debug $archive_path
 
   log info $"Downloading archive from ($url)"
