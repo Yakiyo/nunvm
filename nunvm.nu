@@ -127,7 +127,7 @@ export def "nunvm use" [
   let version = (_nunvm_prepend_version $version)
   let src = (_nunvm_installations | path join $version)
   if not ($src | path exists) {
-    _nunvm_throw "E_VERSION_NOT_INSTALLED" $"($version) is not installed. Cannot uninstall it"
+    _nunvm_throw "E_VERSION_NOT_INSTALLED" $"($version) is not installed. Cannot use it"
   }
   let dest = (_nunvm_current)
   log info $"Symlinking ($src) to ($dest)"
