@@ -4,16 +4,15 @@
 # Implementing nvm in nushell
 #
 # To use, source this file in your config.nu file
-# For using with non-nushell shells, create a separate 
+# For using with non-nushell shells, create a separate
 # script file which invokes it with nu
 #
 # Copyright 2023 Yakiyo. All rights reserved. MIT license.
 
-use std log
+use std/log
 
-(_nunvm_set_log_level)
 # nunvm version
-const nunvm_version = "0.1.0" 
+const nunvm_version = "0.2.0"
 
 # Nodejs dist url
 const node_dist = "https://nodejs.org/dist"
@@ -21,22 +20,23 @@ const node_dist = "https://nodejs.org/dist"
 # Nodejs version manager in nushell
 #
 # https://github.com/Yakiyo/nunvm
-def main [
+export def main [
   --version(-v) # Display current nunvm version
 ] {
   if $version {
     print $"v($nunvm_version)"
     return
   }
-  help main
+  help nunvm
 }
 
 # Install a version of nodejs
-def "main install" [
+export def "nunvm install" [
   version?: string # The version to install
   --lts            # Install lts version
   --latest         # Install latest version
 ] {
+  _nunvm_set_log_level
   # resolve version
   let version: string = if $version == null and $lts == false and $latest == true {
     let v = (_nunvm_get_latest)
@@ -79,18 +79,19 @@ def "main install" [
   mv $archived_dir (_nunvm_installations | path join $version)
 
   log info "Removing archive file"
-  try { 
+  try {
     rm -f $archive_path
-  } catch { 
+  } catch {
     log error "Unable to delete archive file due to unexpected reasons. Please do it manually"
   }
   print $"Successfully installed nodejs (ansi blue)($version)(ansi reset)"
 }
 
 # Uninstall a nodejs version
-def "main uninstall" [
+export def "nunvm uninstall" [
   version: string # Version to uninstall
   ] {
+  _nunvm_set_log_level
   if not (_nunvm_is_valid_version $version) {
     _nunvm_throw "E_INVALID_VERSION" $"($version) is not a valid version string"
   }
@@ -104,7 +105,7 @@ def "main uninstall" [
 }
 
 # View version of currently active nodejs
-def "main current" [] {
+export def "nunvm current" [] {
   if (which "node" | is-empty) {
     print "No version of nodejs currently active"
   } else {
@@ -113,9 +114,10 @@ def "main current" [] {
 }
 
 # Use an installed version
-def "main use" [
-  version: string # the version to use (alias not supported yet)
+export def "nunvm use" [
+  version: string # the version to use
 ] {
+  _nunvm_set_log_level
   if not (_nunvm_is_valid_version $version) {
     _nunvm_throw "E_INVALID_VERSION" $"($version) is not a valid version string"
   }
@@ -131,12 +133,12 @@ def "main use" [
 }
 
 # Show the currently used path value
-def "main path" [] {
+export def "nunvm path" [] {
   _nunvm_current
 }
 
 # View all installed versions of nodejs
-def "main ls" [] {
+export def "nunvm ls" [] {
   let installations = _nunvm_installations
   if not ($installations | path exists) {
     print "No version of nodejs installed"
@@ -146,12 +148,12 @@ def "main ls" [] {
 }
 
 # View all available versions of nodejs
-def "main ls-remote" [] {
+export def "nunvm ls-remote" [] {
   http get 'https://nodejs.org/dist/index.json' | reverse | each { |it| _nunvm_fmt_version $it }
 }
 
-# Create an alias 
-def "main alias" [
+# Create an alias
+export def "nunvm alias" [
   version: string # The version to alias
   alias: string   # Alias name
 ] {
@@ -170,7 +172,7 @@ def "main alias" [
 }
 
 # Remove an alias
-def "main unalias" [
+export def "nunvm unalias" [
   alias: string # the alias to remove
 ] {
   _nunvm_alias | upsert $alias null | to json -i 4 | save -f (_nunvm_alias_file)
@@ -187,16 +189,15 @@ def _nunvm_fmt_version [it] {
 
 # get platform
 def _nunvm_get_os [] {
-  $nu.os-info | get name | str downcase
+  $nu.os-info | get name | str lowercase
 }
 
 # get architecture
 def _nunvm_get_arch [] {
-  let host_arch: string = ($env.NUNVM_ARCH? | default ($nu.os-info | get arch | str downcase))
-  #FIXME: this is wanky, need to check i*86, not i86
+  let host_arch: string = ($env.NUNVM_ARCH? | default ($nu.os-info | get arch | str lowercase))
   match $host_arch {
     "x86_64" | "amd64" => "x64",
-    "i86" => "x86",
+    $x if $x =~ r#'i\d*86'# => "x86",
     _ => $host_arch,
   }
 }
@@ -205,9 +206,9 @@ def _nunvm_get_arch [] {
 def _nunvm_file_name [version: string] {
   mut fname = ""
   if (_nunvm_get_os | str contains "windows") {
-    $fname = $"node-($version | str downcase)-win-(_nunvm_get_arch).zip"
+    $fname = $"node-($version | str lowercase)-win-(_nunvm_get_arch).zip"
   } else {
-    $fname = $"node-($version | str downcase)-(_nunvm_get_os)-(_nunvm_get_arch).tar.gz"
+    $fname = $"node-($version | str lowercase)-(_nunvm_get_os)-(_nunvm_get_arch).tar.gz"
   }
   echo $fname
 }
@@ -219,7 +220,7 @@ def _nunvm_make_url [version: string] {
 
 # throw an error
 def _nunvm_throw [tag: string, error: string] {
-  error make --unspanned { 
+  error make --unspanned {
     msg: $"(ansi red_bold)($tag)(ansi reset)\n($error)"
   }
 }
@@ -235,7 +236,7 @@ def _nunvm_read_rc [] {
 
 # lowercase version and if does not start with `v`, add it
 def _nunvm_prepend_version [version: string] {
-  let version = ($version | str downcase)
+  let version = ($version | str lowercase)
   if not ($version | str starts-with "v") {
     $"v($version)"
   } else {
@@ -245,7 +246,7 @@ def _nunvm_prepend_version [version: string] {
 
 # Path to nunvm home. Use `NUNVM_DIR` env or default to `~/.nunvm`
 def _nunvm_home [] {
-  $env.NUNVM_DIR? | default ($nu.home-path | path join ".nunvm")
+  $env.NUNVM_DIR? | default ($nu.home-dir | path join ".nunvm")
 }
 
 # $nunvm_home/installations
@@ -264,6 +265,7 @@ def _nunvm_alias_file [] {
 
 # json file containing info about aliases
 def _nunvm_alias [] {
+  _nunvm_set_log_level
   let p = (_nunvm_alias_file)
   # Create parent dir first
   let dir = ($p | path dirname)
@@ -297,7 +299,7 @@ def _nunvm_unarchive [
 # String must start with a `v`
 def _nunvm_is_valid_version [version: string] {
   # the regex isnt exactly completely correct but it gets the job done
-  ($version | parse -r "^v?([0-9]+).([0-9]+).([0-9]+)$" | is-empty) == false 
+  ($version | parse -r "^v?([0-9]+).([0-9]+).([0-9]+)$" | is-empty) == false
 }
 
 # Get lts version
@@ -307,7 +309,7 @@ def _nunvm_get_lts [] {
 
 # Get latest version
 def _nunvm_get_latest [] {
-  http get 'https://nodejs.org/dist/index.json' | get 0.version 
+  http get 'https://nodejs.org/dist/index.json' | get 0.version
 }
 
 # create symlinks. Use `mklink` on windows, otherwise use `ln`
@@ -331,7 +333,7 @@ def _nunvm_symln [
 }
 
 # Read `$env.NUNVM_LOG` and set it to `$env.NU_LOG_LEVEL`
-def-env _nunvm_set_log_level [] {
+def --env _nunvm_set_log_level [] {
   let nunvm_log = $env.NUNVM_LOG?
   if $nunvm_log != null {
     $env.NU_LOG_LEVEL = $nunvm_log
