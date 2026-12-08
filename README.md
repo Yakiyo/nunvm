@@ -1,39 +1,19 @@
 # nunvm
 
+This is a fork of https://github.com/Yakiyo/nunvm, updated for modern nu syntax and modified to be usable as a nu module, rather than a standalone script. Specific windows instructions, as well as those for non-nushell shells, have been removed, as the cross-platform capabilities of this module now arise from those of nushell itself. This also reduces/removes the need for post-install steps.
+
 Nunvm is a rewrite of [nvm](https://github.com/nvm-sh/nvm) in [nushell](https://nushell.sh). Unlike nvm, nunvm is cross-platform, meaning it can run on windows too.
 
 ## Installation
-Installation is easy. Just copy the [nunvm.nu](./nunvm.nu) file and save it in a directory/folder which is added to your system `PATH`.
+Installation is easy. Just add the below lines to your `$nu.config-path` config file, replacing <install-location> with the folder that the file is saved in:
+```
+use <install-location>/nunvm.nu *
+path add (nunvm path)/bin
+```
 
-On unix systems (linux/mac), you should name the file as `nunvm` (without the extension) and then it can be invoked from the terminal
+It can now be invoked from the terminal, assuming nushell is your active shell.
 ```sh
 $ nunvm --version
-```
-
-On windows, create a `nunvm.bat` file, with the following content, and add that directory to `PATH`
-```bat
-nu nunvm.nu
-```
-Be sure to use the specific path of nunvm.nu file if it does not exist within the same directory as the bat file.
-
-### Post-installation
-For using the version of Node installaed by nunvm, you need to see the nunvm current directory to your system path. The path can be viewed by running the following command
-```sh
-$ nunvm path
-```
-If you're using bash/zsh, add the following line to your `.bashrc`/`.zshrc` file:
-```
-$ export PATH="$(nunvm path)":$PATH
-```
-For powershell, the following can be added to `profile.ps1`
-```powershell
-$Dir = nunvm path
-$User = [System.EnvironmentVariableTarget]::User
-$Path = [System.Environment]::GetEnvironmentVariable('Path', $User)
-if (!(";${Path};".ToLower() -like "*;${Dir};*".ToLower())) {
-  [System.Environment]::SetEnvironmentVariable('Path', "${Path};${InstallDir}", $User)
-  $Env:Path += ";${Dir}"
-}
 ```
 
 ## Features
@@ -80,11 +60,11 @@ Run `nunvm use <VERSION>` to set a node version to active. This requires the ste
 For queries or issues, feel free to open an [new issue](https://github.com/Yakiyo/nunvm/issues).
 
 ## NOTE
-This project was made as a fun project in my free time, and while it works fine as intended, it is not an industry standard tool and no guarantes can be made about it. Using a more trusted tool like [nvm](https://github.com/nvm-sh/nvm) or [nvm-windows](https://github.com/coreybutler/nvm-windows) for production grade apps should be prefered.
+This project was made as a fun project in my free time, and while it works fine as intended, it is not an industry standard tool and no guarantees can be made about it. Using a more trusted tool like [nvm](https://github.com/nvm-sh/nvm) or [nvm-windows](https://github.com/coreybutler/nvm-windows) for production grade apps should be prefered.
 
 ## Author
 
-**nunvm** © [Yakiyo](https://github.com/Yakiyo). Authored and maintained by Yakiyo.
+**nunvm** © Yakiyo and Daria Anderson. Originally authored by [Yakiyo](https://github.com/Yakiyo). Updated and maintained by [Daria Anderson](https://github.com/daria-mianne).
 
 Released under [MIT](https://opensource.org/licenses/MIT) License
 
