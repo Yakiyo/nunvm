@@ -50,7 +50,7 @@ export def "nunvm install" [
     if not (_nunvm_is_valid_version $version) {
       _nunvm_throw "E_INVALID_VERSION" $"($version) is not a valid string" (metadata $version).span
     }
-    let v = (_nunvm_prepend_version $"($version)")
+    let v = _nunvm_get_latest_matching_version (_nunvm_prepend_version $"($version)")
     $v
   } else if ([$env.PWD ".nvmrc"] | path join | path exists) {
     let v = (_nunvm_read_rc)
@@ -95,19 +95,28 @@ export def "nunvm install" [
 
 # Uninstall a nodejs version
 export def "nunvm uninstall" [
-  version: string # Version to uninstall
+  version: string, # Version to uninstall
+  --all # If enabled, uninstalls all versions matching the given string. Otherwise, uninstalls only the exact match.
   ] {
   _nunvm_set_log_level
   if not (_nunvm_is_valid_version $version) {
     _nunvm_throw "E_INVALID_VERSION" $"($version) is not a valid version string" (metadata $version).span
   }
-  let version_normalized = (_nunvm_prepend_version $version)
-  let p = (_nunvm_installations | path join $version_normalized)
-  if not ($p | path exists) {
-    _nunvm_throw "E_VERSION_NOT_INSTALLED" $"($version_normalized) is not installed. Cannot uninstall it" (metadata $version).span
+  let $version_normalized = _nunvm_prepend_version $version
+  let versions_to_remove = if $all {
+    (nunvm ls) | where { $in | str starts-with $version_normalized }
+  } else {
+    [$version_normalized]
   }
-  try { rm -rf $p } catch { _nunvm_throw "E_EXT_ERROR" "Unable to remove installated version" }
-  print "Succesfully removed installation"
+  log info $"Trying to remove version\(s\): ($versions_to_remove)"
+  $versions_to_remove | each { |version_to_remove|
+    let p = _nunvm_installations | path join $version_to_remove
+    if not ($p | path exists) {
+      _nunvm_throw "E_VERSION_NOT_INSTALLED" $"($version_to_remove) is not installed. Cannot uninstall it" (metadata $version).span
+    }
+    try { rm -rf $p } catch { _nunvm_throw "E_EXT_ERROR" $"Unable to remove installated version: ($version_to_remove)" }
+  }
+  print "Succesfully removed installed version(s)"
 }
 
 # View version of currently active nodejs
@@ -127,7 +136,7 @@ export def "nunvm use" [
   if not (_nunvm_is_valid_version $version) {
     _nunvm_throw "E_INVALID_VERSION" $"($version) is not a valid version string" (metadata $version).span
   }
-  let version_normalized = (_nunvm_prepend_version $version)
+  let version_normalized = _nunvm_get_latest_matching_version --local (_nunvm_prepend_version $version)
   let src = (_nunvm_installations | path join $version_normalized)
   if not ($src | path exists) {
     _nunvm_throw "E_VERSION_NOT_INSTALLED" $"($version_normalized) is not installed. Cannot use it" (metadata $version).span
@@ -315,10 +324,22 @@ def _nunvm_unarchive [
 }
 
 # Check if a string is a valid version
-# String must start with a `v`
 def _nunvm_is_valid_version [version: string] {
-  # TODO: Add support for less-specific version strings, so e.g. "v27" installs the latest version starting with "v27", rather than requiring it to be fully specified
-  ($version | parse -r r#'^v?\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+\.\d+\.\d+)?$'# | is-empty) == false
+  # FIXME: Make the parsing less messy
+  ($version | parse -r r#'^v?\d+(?:\.\d+(?:\.\d+(?:-(?:alpha|beta)(?:\.\d+(?:\.\d+(?:\.\d+)?)?)?)?)?)?$'# | is-empty) == false
+}
+
+# If local is true, gets the latest version available on the local machine matching the given
+# version string. Otherwise, gets the version from the remote instead.
+def _nunvm_get_latest_matching_version [version: string, --local] {
+  # FIXME: This currently gives lexicographically sorted versions, which is wrong when digit counts differ
+  let available_versions = if $local {
+    nunvm ls | reverse # nunvm ls gives versions in ascending order
+  } else {
+    (http get 'https://nodejs.org/dist/index.json').version # this gives versions in descending order
+  }
+  let candidate_versions = $available_versions | where { $in | str starts-with $version }
+  $candidate_versions | first
 }
 
 # Get lts version
