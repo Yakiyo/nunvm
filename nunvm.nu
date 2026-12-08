@@ -38,7 +38,7 @@ export def "nunvm install" [
 ] {
   _nunvm_set_log_level
   # resolve version
-  let version: string = if $version == null and $lts == false and $latest == true {
+  let version_normalized: string = if $version == null and $lts == false and $latest == true {
     let v = (_nunvm_get_latest)
     log info $"Resolving version latest to (ansi blue)($v)(ansi reset)"
     $v
@@ -48,7 +48,7 @@ export def "nunvm install" [
     $v
   } else if $version != null and $lts == false and $latest == false {
     if not (_nunvm_is_valid_version $version) {
-      _nunvm_throw "E_INVALID_VERSION" $"($version) is not a valid string"
+      _nunvm_throw "E_INVALID_VERSION" $"($version) is not a valid string" (metadata $version).span
     }
     let v = (_nunvm_prepend_version $"($version)")
     $v
@@ -63,12 +63,12 @@ export def "nunvm install" [
   if not (_nunvm_installations | path exists) {
     ^mkdir -p (_nunvm_installations)
   }
-  let version_path = (_nunvm_installations | path join $version)
+  let version_path = (_nunvm_installations | path join $version_normalized)
   if ($version_path | path exists) {
-    _nunvm_throw "E_EXISTING_VERSION" $"Nodejs version ($version) already exists. Consider uninstalling it before installing it again"
+    _nunvm_throw "E_EXISTING_VERSION" $"Nodejs version ($version_normalized) already exists. Consider uninstalling it before installing it again" (metadata $version).span
   }
-  let url = _nunvm_make_url $version
-  let archive_path = ($nu.temp-dir | path join (_nunvm_file_name $version))
+  let url = _nunvm_make_url $version_normalized
+  let archive_path = ($nu.temp-dir | path join (_nunvm_file_name $version_normalized))
   log debug $archive_path
 
   log info $"Downloading archive from ($url)"
@@ -76,10 +76,13 @@ export def "nunvm install" [
   http get -r $url | save -r -f -p $archive_path
   log info "Extracting file from archive"
   _nunvm_unarchive $archive_path (_nunvm_installations)
-  let ext_less_file_name = ((_nunvm_file_name $version) | str replace -r '.zip|.tar|.gz' '')
+  let ext_less_file_name = ((_nunvm_file_name $version_normalized) | str replace -a -r '.zip|.tar|.gz' '')
   let archived_dir = (_nunvm_installations | path join $ext_less_file_name)
   log debug $"Unarchived directory in ($archived_dir)"
-  mv $archived_dir (_nunvm_installations | path join $version)
+  if not ($archived_dir | path exists) {
+    _nunvm_throw "E_MISSING_DIR" $"Unarchived dir is missing after extraction: ($archived_dir)"
+  }
+  mv $archived_dir (_nunvm_installations | path join $version_normalized)
 
   log info "Removing archive file"
   try {
@@ -87,7 +90,7 @@ export def "nunvm install" [
   } catch {
     log error "Unable to delete archive file due to unexpected reasons. Please do it manually"
   }
-  print $"Successfully installed nodejs (ansi blue)($version)(ansi reset)"
+  print $"Successfully installed nodejs (ansi blue)($version_normalized)(ansi reset)"
 }
 
 # Uninstall a nodejs version
@@ -96,12 +99,12 @@ export def "nunvm uninstall" [
   ] {
   _nunvm_set_log_level
   if not (_nunvm_is_valid_version $version) {
-    _nunvm_throw "E_INVALID_VERSION" $"($version) is not a valid version string"
+    _nunvm_throw "E_INVALID_VERSION" $"($version) is not a valid version string" (metadata $version).span
   }
-  let version = (_nunvm_prepend_version $version)
-  let p = (_nunvm_installations | path join $version)
+  let version_normalized = (_nunvm_prepend_version $version)
+  let p = (_nunvm_installations | path join $version_normalized)
   if not ($p | path exists) {
-    _nunvm_throw "E_VERSION_NOT_INSTALLED" $"($version) is not installed. Cannot uninstall it"
+    _nunvm_throw "E_VERSION_NOT_INSTALLED" $"($version_normalized) is not installed. Cannot uninstall it" (metadata $version).span
   }
   try { rm -rf $p } catch { _nunvm_throw "E_EXT_ERROR" "Unable to remove installated version" }
   print "Succesfully removed installation"
@@ -122,17 +125,17 @@ export def "nunvm use" [
 ] {
   _nunvm_set_log_level
   if not (_nunvm_is_valid_version $version) {
-    _nunvm_throw "E_INVALID_VERSION" $"($version) is not a valid version string"
+    _nunvm_throw "E_INVALID_VERSION" $"($version) is not a valid version string" (metadata $version).span
   }
-  let version = (_nunvm_prepend_version $version)
-  let src = (_nunvm_installations | path join $version)
+  let version_normalized = (_nunvm_prepend_version $version)
+  let src = (_nunvm_installations | path join $version_normalized)
   if not ($src | path exists) {
-    _nunvm_throw "E_VERSION_NOT_INSTALLED" $"($version) is not installed. Cannot use it"
+    _nunvm_throw "E_VERSION_NOT_INSTALLED" $"($version_normalized) is not installed. Cannot use it" (metadata $version).span
   }
   let dest = (_nunvm_current)
   log info $"Symlinking ($src) to ($dest)"
   _nunvm_symln $src $dest
-  print $"Successfully set ($version) as current"
+  print $"Successfully set ($version_normalized) as current"
 }
 
 # Show the currently used path value
@@ -161,11 +164,11 @@ export def "nunvm alias" [
   alias: string   # Alias name
 ] {
   if not (_nunvm_is_valid_version $version) {
-    _nunvm_throw "E_INVALID_VERSION" $"($version) is not a valid version string"
+    _nunvm_throw "E_INVALID_VERSION" $"($version) is not a valid version string" (metadata $version).span
   }
   let version = _nunvm_prepend_version $version
   if not (_nunvm_installations | path join $version | path exists) {
-    _nunvm_throw "E_VERSION_NOT_INSTALLED" $"($version) is not installed. Cannot alias to it"
+    _nunvm_throw "E_VERSION_NOT_INSTALLED" $"($version) is not installed. Cannot alias to it" (metadata $version).span
   }
   # this is a map of version as value and alias as it's key
   let aliases = _nunvm_alias
@@ -222,9 +225,22 @@ def _nunvm_make_url [version: string] {
 }
 
 # throw an error
-def _nunvm_throw [tag: string, error: string] {
-  error make --unspanned {
-    msg: $"(ansi red_bold)($tag)(ansi reset)\n($error)"
+def _nunvm_throw [tag: string, error: string, span?: record] {
+  let msg = $"(ansi red_bold)($tag)(ansi reset)\n($error)"
+  if $span == null {
+    error make --unspanned {
+      msg: $msg
+    }
+  } else {
+    error make {
+      msg: $msg,
+      labels: [
+        {
+          text: 'here',
+          span: $span
+        }
+      ]
+    }
   }
 }
 
