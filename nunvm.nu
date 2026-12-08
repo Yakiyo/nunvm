@@ -323,22 +323,26 @@ def _nunvm_unarchive [
   }
 }
 
+def _nunvm_get_version_parts [version: string] {
+  # I'm so sorry for this cursed regex
+  let parsed = $version | parse -r r#'^v?(?<major_ver>\d+)(?:\.(?<minor_ver>\d+)(?:\.(?<rev>\d+?)(?:-(?<test_ver_tag>alpha|beta)(?:\.(?<test_ver_major>\d+)(?:\.(?<test_ver_minor>\d+)(?:\.(?<test_ver_rev>\d+))?)?)?)?)?)?$'#
+}
+
 # Check if a string is a valid version
 def _nunvm_is_valid_version [version: string] {
-  # FIXME: Make the parsing less messy
-  ($version | parse -r r#'^v?\d+(?:\.\d+(?:\.\d+(?:-(?:alpha|beta)(?:\.\d+(?:\.\d+(?:\.\d+)?)?)?)?)?)?$'# | is-empty) == false
+  not ((_nunvm_get_version_parts $version) | is-empty)
 }
 
 # If local is true, gets the latest version available on the local machine matching the given
 # version string. Otherwise, gets the version from the remote instead.
 def _nunvm_get_latest_matching_version [version: string, --local] {
-  # FIXME: This currently gives lexicographically sorted versions, which is wrong when digit counts differ
   let available_versions = if $local {
-    nunvm ls | reverse # nunvm ls gives versions in ascending order
+    nunvm ls
   } else {
-    (http get 'https://nodejs.org/dist/index.json').version # this gives versions in descending order
+    (http get 'https://nodejs.org/dist/index.json').version
   }
   let candidate_versions = $available_versions | where { $in | str starts-with $version }
+  # FIXME: Sort the candidate versions before returning one
   $candidate_versions | first
 }
 
