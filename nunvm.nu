@@ -317,8 +317,8 @@ def _nunvm_unarchive [
 # Check if a string is a valid version
 # String must start with a `v`
 def _nunvm_is_valid_version [version: string] {
-  # the regex isnt exactly completely correct but it gets the job done
-  ($version | parse -r "^v?([0-9]+).([0-9]+).([0-9]+)$" | is-empty) == false
+  # TODO: Add support for less-specific version strings, so e.g. "v27" installs the latest version starting with "v27", rather than requiring it to be fully specified
+  ($version | parse -r r#'^v?\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+\.\d+\.\d+)?$'# | is-empty) == false
 }
 
 # Get lts version
