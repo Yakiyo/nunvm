@@ -96,7 +96,7 @@ export def "nunvm install" [
 # Uninstall a nodejs version
 export def "nunvm uninstall" [
   version: string, # Version to uninstall
-  --all # If enabled, uninstalls all versions matching the given string. Otherwise, uninstalls only the exact match.
+  --all # If enabled, uninstalls all versions matching the given string. Otherwise, uninstalls only the latest installed version starting with the given version string.
   ] {
   _nunvm_set_log_level
   if not (_nunvm_is_valid_version $version) {
@@ -106,7 +106,7 @@ export def "nunvm uninstall" [
   let versions_to_remove = if $all {
     (nunvm ls) | where { $in | str starts-with $version_normalized }
   } else {
-    [$version_normalized]
+    [(_nunvm_get_latest_matching_version --local $version_normalized)]
   }
   log info $"Trying to remove version\(s\): ($versions_to_remove)"
   $versions_to_remove | each { |version_to_remove|
@@ -172,7 +172,7 @@ export def "nunvm alias" [
   version: string # The version to alias
   alias: string   # Alias name
 ] {
-  if not (_nunvm_is_valid_version $version) {
+  if not (_nunvm_is_valid_version --strict $version) {
     _nunvm_throw "E_INVALID_VERSION" $"($version) is not a valid version string" (metadata $version).span
   }
   let version = _nunvm_prepend_version $version
@@ -323,14 +323,26 @@ def _nunvm_unarchive [
   }
 }
 
-def _nunvm_get_version_parts [version: string] {
-  # I'm so sorry for this cursed regex
-  let parsed = $version | parse -r r#'^v?(?<major_ver>\d+)(?:\.(?<minor_ver>\d+)(?:\.(?<rev>\d+?)(?:-(?<test_ver_tag>alpha|beta)(?:\.(?<test_ver_major>\d+)(?:\.(?<test_ver_minor>\d+)(?:\.(?<test_ver_rev>\d+))?)?)?)?)?)?$'#
+def _nunvm_compare_versions [a: string, b: string] {
+  ($a | into semver) < ($b | into semver)
 }
 
 # Check if a string is a valid version
-def _nunvm_is_valid_version [version: string] {
-  not ((_nunvm_get_version_parts $version) | is-empty)
+def _nunvm_is_valid_version [
+  version: string # the version to check
+  --strict # if supplied, checks that the supplied version is a full valid semver, not partial
+] {
+  if $strict {
+    try {
+      $version | into semver --loose
+      true
+    } catch {
+      false
+    }
+  } else {
+    # I'm so sorry for this cursed regex
+    not (($version | parse -r r#'^v?(\d+(?:\.\d+(?:\.\d+(?:-alpha(?:\.\d+(?:\.\d+(?:\.\d+)?)?)?)?)?)?)$'#) | is-empty)
+  }
 }
 
 # If local is true, gets the latest version available on the local machine matching the given
@@ -341,9 +353,10 @@ def _nunvm_get_latest_matching_version [version: string, --local] {
   } else {
     (http get 'https://nodejs.org/dist/index.json').version
   }
-  let candidate_versions = $available_versions | where { $in | str starts-with $version }
-  # FIXME: Sort the candidate versions before returning one
-  $candidate_versions | first
+  $available_versions
+    | where { str starts-with $version }
+    | sort-by { into semver --loose }
+    | last
 }
 
 # Get lts version
