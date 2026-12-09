@@ -24,6 +24,7 @@ $ nunvm --version
 - Supports reading from `.nvmrc` file in current directory, similar to nvm
 - All subcommands of nvm like install, uninstall, alias, unalias, list, list-remote are supported
 - nunvm symlinks directories for setting active node versions whereas nvm uses shiming
+- Handles incomplete version strings, e.g. "v26.10" or "27.0.0-alpha", by finding the highest version that starts with the given version string
 
 ### Cons
 - nunvm requires some tools be preinstalled. This may be solved in the future when [nupm](https://github.com/nushell/nupm) becomes stable and it is easier to install third-party modules/scripts that can be used instead of system apps. The required necessities are as follows
